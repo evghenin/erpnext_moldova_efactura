@@ -30,18 +30,6 @@ def parse_sfs_amount(value) -> float:
 	return flt(float(text))
 
 
-def unscale_inflated_amount(value: float, cap: float) -> float:
-	"""Treat value as lei×100 when it exceeds the parent amount (dropped decimal or bani)."""
-	value = flt(value)
-	cap = flt(cap)
-	if value <= 0 or cap <= 0 or value <= cap + 0.005:
-		return value
-	scaled = flt(value / 100.0)
-	if 0 < scaled <= cap + 0.005:
-		return scaled
-	return value
-
-
 def unescape_sfs_text(value: str | None) -> str:
 	"""Decode HTML entities; SFS often double-encodes (&amp;apos; → &apos; → ')."""
 	if value is None:
@@ -167,9 +155,6 @@ def parse_invoice_xml(xml_content: str | bytes) -> dict[str, Any]:
 	buyer = _party_block(supplier_info, "Buyer")
 	transporter = _party_block(supplier_info, "Transporter")
 
-	total = parse_sfs_amount(_text(supplier_info, "Total"))
-	vat_total = parse_sfs_amount(_text(supplier_info, "TotalTVA"))
-
 	items: list[dict[str, Any]] = []
 	merchandises = _find(supplier_info, "Merchandises")
 	if merchandises is not None:
@@ -207,21 +192,10 @@ def parse_invoice_xml(xml_content: str | bytes) -> dict[str, Any]:
 				}
 			)
 
-	# SFS signed XML sometimes drops the decimal in header TotalTVA (9781 vs 97.81)
-	# while line TotalTVA attributes stay correct.
-	line_vat = flt(sum(flt(row["vat_amount"]) for row in items))
-
-	# If header TotalTVA is missing/zero but line items contain VAT, prefer
-	# the summed line VAT. This covers cases where SFS omits or zeroes the
-	# header but individual rows carry correct TotalTVA attributes.
-	if not vat_total and line_vat:
-		vat_total = line_vat
-
-	if vat_total > total + 0.005:
-		if items and line_vat and line_vat <= total + 0.05:
-			vat_total = line_vat
-		else:
-			vat_total = unscale_inflated_amount(vat_total, total)
+	# SupplierInfo/Total and TotalTVA are optional on import and are not
+	# recalculated by SIA. Document totals come from the row amounts.
+	total = flt(sum(flt(row["amount"]) for row in items))
+	vat_total = flt(sum(flt(row["vat_amount"]) for row in items))
 
 	return {
 		"ef_series": _text(supplier_info, "Seria"),

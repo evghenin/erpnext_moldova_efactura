@@ -2,7 +2,7 @@
 
 ERPNext integration for Moldovan electronic tax invoices (e-Factura / SFS).
 
-Version **3.5.0**. Requires ERPNext / Frappe v15.
+Version **3.5.1**. Requires ERPNext / Frappe v15.
 
 Outgoing invoices are **Sales eFactura**. Incoming invoices are **Purchase eFactura**. Desk workspaces: **eFactura**, **eFactura Sales**, **eFactura Purchase**, **Factura Purchase**.
 
@@ -247,7 +247,7 @@ cd $PATH_TO_YOUR_BENCH
 bench update --apps erpnext_moldova_efactura
 ```
 
-Confirm `bench version` shows `erpnext_moldova_efactura 3.5.0`. Version 3 adds `pypdf`, the Purchase Factura DocTypes, a Purchase Invoice link, and purchase workspace entries. Version 3.5 refreshes a submitted Sales eFactura left in Pending Registration when series and number are already assigned, from Update Status and Fetch Supplier Invoices.
+Confirm `bench version` shows `erpnext_moldova_efactura 3.5.1`. Version 3 adds `pypdf`, the Purchase Factura DocTypes, a Purchase Invoice link, and purchase workspace entries. Version 3.5 refreshes a submitted Sales eFactura left in Pending Registration when series and number are already assigned, from Update Status and Fetch Supplier Invoices. Version 3.5.1 takes document totals from the invoice line amounts.
 
 Confirm that **Company IDNO Field** and **Supplier IDNO Field** are configured in eFactura Settings before creating or importing PF records. For paper photos, set **Gemini API Key** (and optionally **Gemini Model**, default `gemini-3.6-flash`). Configure the existing Purchase Tax Settings and supplier Item/UOM mappings used to create Purchase Invoices. Supplier payable-account currency must match its billing currency under the normal ERPNext rules.
 

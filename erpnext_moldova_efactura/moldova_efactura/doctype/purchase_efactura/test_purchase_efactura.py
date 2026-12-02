@@ -334,7 +334,7 @@ class TestEFacturaBuyerUtils(FrappeTestCase):
 		self.assertEqual(parse_sfs_amount("97,81"), 0.0)
 
 	def test_parse_sfs_header_vat_without_decimal_uses_line_sum(self):
-		"""Original SFS signed XML: <TotalTVA>9781</TotalTVA>, lines have 97.81."""
+		"""Header TotalTVA may drop the decimal (9781). Totals follow the line amounts."""
 		xml = SAMPLE_XML.replace("<Total>118.00</Total>", "<Total>586.81</Total>").replace(
 			"<TotalTVA>18.00</TotalTVA>", "<TotalTVA>9781</TotalTVA>"
 		).replace(
