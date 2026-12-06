@@ -588,11 +588,18 @@ def save_payment_pdf(efactura, content: bytes):
 
 
 def attach_payment_pdf(efactura) -> None:
-	"""Create situatia-platilor-{name}.pdf on the Sales eFactura when it is submitted."""
+	"""Create or replace situatia-platilor-{name}.pdf from current attached_documents and series/number."""
 	rows = xml_rows_from_doc(efactura)
 	if not rows:
 		return
 	save_payment_pdf(efactura, build_payment_pdf(efactura, rows))
+
+
+def refresh_payment_pdf(efactura) -> None:
+	"""Rebuild the payment PDF after series/number are known so the cover no longer shows the ERP name."""
+	if not (getattr(efactura, "ef_series", None) and getattr(efactura, "ef_number", None)):
+		return
+	attach_payment_pdf(efactura)
 
 
 def payment_pdf_attachment(efactura) -> dict | None:

@@ -19,11 +19,17 @@ class TestSaleseFactura(FrappeTestCase):
 		client = Mock()
 		client.post_invoices.return_value = {"ok": 1}
 		ef = frappe._dict(name="SEF-1", sales_invoice="SINV-1")
-		with patch(
-			"erpnext_moldova_efactura.moldova_efactura.doctype.sales_efactura.sales_efactura.payment_pdf_attachment",
-			return_value=None,
+		with (
+			patch(
+				"erpnext_moldova_efactura.moldova_efactura.doctype.sales_efactura.sales_efactura.refresh_payment_pdf"
+			) as refresh,
+			patch(
+				"erpnext_moldova_efactura.moldova_efactura.doctype.sales_efactura.sales_efactura.payment_pdf_attachment",
+				return_value=None,
+			),
 		):
 			_post_outgoing_invoices(client, ef, "<xml/>", 0)
+		refresh.assert_called_once_with(ef)
 		client.post_invoices.assert_called_once()
 		self.assertIsNone(client.post_invoices.call_args.kwargs.get("attachment"))
 		client.post_invoices_with_attachment.assert_not_called()
@@ -39,9 +45,14 @@ class TestSaleseFactura(FrappeTestCase):
 		attachment = {"FileName": "situatia-platilor.pdf", "FileContent": "QQ=="}
 		ef = frappe._dict(name="SEF-1")
 		xml = b"<Documents><Document><SupplierInfo/><AdditionalInformation><id>SEF-1</id></AdditionalInformation></Document></Documents>"
-		with patch(
-			"erpnext_moldova_efactura.moldova_efactura.doctype.sales_efactura.sales_efactura.payment_pdf_attachment",
-			return_value=attachment,
+		with (
+			patch(
+				"erpnext_moldova_efactura.moldova_efactura.doctype.sales_efactura.sales_efactura.refresh_payment_pdf"
+			),
+			patch(
+				"erpnext_moldova_efactura.moldova_efactura.doctype.sales_efactura.sales_efactura.payment_pdf_attachment",
+				return_value=attachment,
+			),
 		):
 			_post_outgoing_invoices(client, ef, xml, 1)
 		posted_xml = client.post_invoices_with_attachment.call_args.kwargs["invoices_xml"]

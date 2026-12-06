@@ -73,6 +73,18 @@ class TestPaymentDocuments(unittest.TestCase):
 			"situatia-platilor-ACC-SEF-2026-00073.pdf",
 		)
 
+	@patch("erpnext_moldova_efactura.utils.payment_documents.attach_payment_pdf")
+	def test_refresh_payment_pdf_requires_series_and_number(self, attach):
+		from erpnext_moldova_efactura.utils.payment_documents import refresh_payment_pdf
+
+		refresh_payment_pdf(SimpleNamespace(name="SEF-1", ef_series=None, ef_number=None))
+		attach.assert_not_called()
+		refresh_payment_pdf(SimpleNamespace(name="SEF-1", ef_series="AA", ef_number=None))
+		attach.assert_not_called()
+		doc = SimpleNamespace(name="SEF-1", ef_series="AA", ef_number="123")
+		refresh_payment_pdf(doc)
+		attach.assert_called_once_with(doc)
+
 	def test_payment_qr_returns_png_data_uri(self):
 		from erpnext_moldova_efactura.utils.payment_documents import payment_qr
 

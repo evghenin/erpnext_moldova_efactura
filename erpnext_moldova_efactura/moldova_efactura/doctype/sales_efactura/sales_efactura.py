@@ -33,6 +33,7 @@ from erpnext_moldova_efactura.utils.payment_documents import (
     attach_payment_pdf,
     embed_payment_file,
     payment_pdf_attachment,
+    refresh_payment_pdf,
     sync_attached_documents,
 )
 from erpnext_moldova_efactura.utils.sef_mode import (
@@ -1149,6 +1150,9 @@ def get_for_sign(efactura_name):
             efactura.ef_series,
             efactura.ef_number,
         )
+
+    # Cover uses series/number when present; rebuild so signing/posting do not keep the ERP name.
+    refresh_payment_pdf(efactura)
 
     xml_content = _generate_invoice_xml(
         efactura=efactura,
@@ -2370,6 +2374,7 @@ def _generate_invoice_xml(
 
 def _post_outgoing_invoices(client, efactura, invoices_xml, invoices_xml_status: int):
     """SFS stores one PDF from AdditionalInformation/FileName and FileContent, not from SOAP Attachment."""
+    refresh_payment_pdf(efactura)
     attachment = payment_pdf_attachment(efactura)
     if attachment:
         return client.post_invoices_with_attachment(
