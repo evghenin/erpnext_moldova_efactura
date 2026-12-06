@@ -1,4 +1,4 @@
-"""Outgoing e-Factura attached documents taken from Payment Entries."""
+"""Outgoing e-Factura attached documents taken from Payment Entries or POS invoice payments."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ _RECEIPT_WIDTH_MM = 80
 _A4_WIDTH_MM = 210
 _A4_HEIGHT_MM = 297
 _RECEIPT_DPI = 144
+_POS_APP = "erpnext_moldova_pos"
 
 
 def document_names_by_mode() -> dict[str, str]:
@@ -39,6 +40,10 @@ def document_names_by_mode() -> dict[str, str]:
 	return names
 
 
+def pos_installed() -> bool:
+	return _POS_APP in frappe.get_installed_apps()
+
+
 def payments_for_sales_invoice(sales_invoice: str) -> list[dict]:
 	if not sales_invoice:
 		return []
@@ -56,6 +61,51 @@ def payments_for_sales_invoice(sales_invoice: str) -> list[dict]:
 		{"sales_invoice": sales_invoice},
 		as_dict=True,
 	)
+
+
+def invoice_payments_for_sales_invoice(sales_invoice: str) -> list[dict]:
+	"""POS tender rows stored on the Sales Invoice itself."""
+	if not sales_invoice:
+		return []
+	return frappe.get_all(
+		"Sales Invoice Payment",
+		filters={"parent": sales_invoice, "parenttype": "Sales Invoice"},
+		fields=["name", "mode_of_payment", "amount", "reference_no", "idx"],
+		order_by="idx asc",
+	)
+
+
+def pos_fiscal_receipt_for(sales_invoice: str) -> dict | None:
+	"""Linked POS Fiscal Receipt for a POS sale, when erpnext_moldova_pos is installed."""
+	if not sales_invoice or not pos_installed():
+		return None
+	if not frappe.db.exists("DocType", "POS Fiscal Receipt"):
+		return None
+	rows = frappe.get_all(
+		"POS Fiscal Receipt",
+		filters={"sales_invoice": sales_invoice},
+		fields=["name", "receipt_number", "sale_at", "mev_verification_url"],
+		order_by="creation desc",
+		limit=1,
+	)
+	return rows[0] if rows else None
+
+
+def pos_receipt_pdf(receipt_name: str | None) -> str | None:
+	"""First PDF attached to the POS Fiscal Receipt (bon fiscal copy)."""
+	if not receipt_name:
+		return None
+	files = frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": "POS Fiscal Receipt", "attached_to_name": receipt_name},
+		fields=["name", "file_name"],
+		order_by="creation asc",
+	)
+	for file_row in files:
+		ext = os.path.splitext(file_row.file_name or "")[1].lower()
+		if ext == ".pdf" or (file_row.file_name or "").startswith("bon_fiscal_"):
+			return file_row.name
+	return None
 
 
 def mev_urls(*texts: str | None) -> list[str]:
@@ -106,6 +156,9 @@ def attached_document_rows(sales_invoice: str) -> list[dict]:
 	names = document_names_by_mode()
 	if not names or not sales_invoice:
 		return []
+	pos_rows = _pos_attached_document_rows(sales_invoice, names)
+	if pos_rows is not None:
+		return pos_rows
 	rows = []
 	for payment in payments_for_sales_invoice(sales_invoice):
 		title = names.get((payment.mode_of_payment or "").strip())
@@ -123,6 +176,52 @@ def attached_document_rows(sales_invoice: str) -> list[dict]:
 		if payment.reference_date:
 			row["date"] = datetime.combine(getdate(payment.reference_date), datetime.min.time()).isoformat()
 		row["payment_entry"] = payment.name
+		rows.append(row)
+	return rows
+
+
+def _pos_attached_document_rows(sales_invoice: str, names: dict[str, str]) -> list[dict] | None:
+	"""When a POS Fiscal Receipt exists, use invoice payments and the receipt PDF/MEV data.
+
+	Returns None when POS is not in play so Payment Entry lookup remains the default.
+	"""
+	receipt = pos_fiscal_receipt_for(sales_invoice)
+	if not receipt:
+		return None
+	receipt_number = (receipt.receipt_number or "").strip()
+	url = (receipt.mev_verification_url or "").strip()
+	urls = mev_urls(url) if url else []
+	url = urls[0] if urls else url
+	when = receipt.sale_at
+	if not when:
+		when = frappe.db.get_value("Sales Invoice", sales_invoice, "posting_date")
+	date_iso = ""
+	if when:
+		date_iso = datetime.combine(getdate(when), datetime.min.time()).isoformat()
+	pdf_file = pos_receipt_pdf(receipt.name)
+	rows = []
+	for payment in invoice_payments_for_sales_invoice(sales_invoice):
+		amount = flt(payment.amount)
+		if amount <= 0:
+			continue
+		title = names.get((payment.mode_of_payment or "").strip())
+		if not title:
+			continue
+		number = receipt_number or (payment.reference_no or "").strip()
+		row = {
+			"type": title,
+			"number": number,
+			"paid_amount": amount,
+			"allocated_amount": amount,
+			"url": url,
+			"urls": urls or ([url] if url else []),
+			"pos_fiscal_receipt": receipt.name,
+		}
+		if date_iso:
+			row["date"] = date_iso
+		# Attach the bon fiscal PDF once so merge_pdfs does not duplicate pages.
+		if pdf_file and not rows:
+			row["file"] = pdf_file
 		rows.append(row)
 	return rows
 
@@ -147,7 +246,7 @@ def payment_files(payment_names: list[str]) -> dict[str, str]:
 
 
 def sync_attached_documents(doc) -> None:
-	"""Fill an empty draft table from Payment Entries before the form opens. Existing rows stay as edited."""
+	"""Fill an empty draft table from Payment Entries / POS before the form opens. Existing rows stay as edited."""
 	if cint(getattr(doc, "docstatus", 0)) != 0:
 		return
 	if doc.get("attached_documents"):
@@ -169,7 +268,7 @@ def sync_attached_documents(doc) -> None:
 				"allocated_amount": row.get("allocated_amount"),
 				"verification_url": row.get("url"),
 				"document_date": (row.get("date") or "")[:10] or None,
-				"file": files.get(row.get("payment_entry")),
+				"file": row.get("file") or files.get(row.get("payment_entry")),
 			},
 		)
 

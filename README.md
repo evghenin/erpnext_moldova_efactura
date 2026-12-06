@@ -2,7 +2,7 @@
 
 ERPNext integration for Moldovan electronic tax invoices (e-Factura / SFS).
 
-Version **3.5.1**. Requires ERPNext / Frappe v15.
+Version **3.6.0**. Requires ERPNext / Frappe v15.
 
 Outgoing invoices are **Sales eFactura**. Incoming invoices are **Purchase eFactura**. Desk workspaces: **eFactura**, **eFactura Sales**, **eFactura Purchase**, **Factura Purchase**.
 
@@ -23,6 +23,7 @@ Version 3 adds **Purchase Factura (PF)** for fiscal invoices received outside th
 - Multi-currency: document currency vs eFactura currency (`MDL`) with `ef_conversion_rate`.
 - Quantity guards against the linked Sales Invoice (block submit, exclude failed documents, warn on draft save).
 - 0% VAT lines are included in document totals (`net_total` / `total`); XML line amounts stay in sync.
+- Optional payment details and attached payment documents from linked Payment Entries (eFactura Settings). When `erpnext_moldova_pos` is installed and the Sales Invoice has a **POS Fiscal Receipt**, payment rows come from the invoice tenders and the receipt PDF / MEV URL come from that Fiscal Receipt.
 - Hourly SFS status sync; daily fetch of supplier invoices and cancelled invoices from SearchInvoices.
 
 #### Purchase eFactura
@@ -270,7 +271,7 @@ cd $PATH_TO_YOUR_BENCH
 bench update --apps erpnext_moldova_efactura
 ```
 
-Confirm `bench version` shows `erpnext_moldova_efactura 3.5.1`. Version 3 adds `pypdf`, the Purchase Factura DocTypes, a Purchase Invoice link, and purchase workspace entries. Version 3.1 writes linked Payment Entries into outgoing e-Factura attached documents. Version 3.2 imports Purchase Factura from Moldova Supplier Inbox when that app is installed. Version 3.3 caches GetTaxpayersInfo rows for 120 days. Version 3.4 queues Fetch and runs daily buyer, supplier, and cancellation loads as separate jobs, with a 120-second SearchInvoices read in those background tasks. Version 3.5 refreshes a submitted Sales eFactura left in Pending Registration when series and number are already assigned, from Update Status and Fetch Supplier Invoices. Version 3.5.1 takes document totals from the invoice line amounts.
+Confirm `bench version` shows `erpnext_moldova_efactura 3.6.0`. Version 3 adds `pypdf`, the Purchase Factura DocTypes, a Purchase Invoice link, and purchase workspace entries. Version 3.1 writes linked Payment Entries into outgoing e-Factura attached documents. Version 3.2 imports Purchase Factura from Moldova Supplier Inbox when that app is installed. Version 3.3 caches GetTaxpayersInfo rows for 120 days. Version 3.4 queues Fetch and runs daily buyer, supplier, and cancellation loads as separate jobs, with a 120-second SearchInvoices read in those background tasks. Version 3.5 refreshes a submitted Sales eFactura left in Pending Registration when series and number are already assigned, from Update Status and Fetch Supplier Invoices. Version 3.5.1 takes document totals from the invoice line amounts. Version 3.6 uses Sales Invoice payments and the POS Fiscal Receipt PDF for POS sales when `erpnext_moldova_pos` is installed.
 
 Confirm that **Company IDNO Field** and **Supplier IDNO Field** are configured in eFactura Settings before creating or importing PF records. For paper photos, set **Gemini API Key** (and optionally **Gemini Model**, default `gemini-3.6-flash`). Configure the existing Purchase Tax Settings and supplier Item/UOM mappings used to create Purchase Invoices. Supplier payable-account currency must match its billing currency under the normal ERPNext rules.
 

@@ -85,10 +85,11 @@ class TestPaymentDocuments(unittest.TestCase):
 			["https://mev.sfs.md/c/abc"],
 		)
 
+	@patch("erpnext_moldova_efactura.utils.payment_documents.pos_fiscal_receipt_for", return_value=None)
 	@patch("erpnext_moldova_efactura.utils.payment_documents.comment_text", return_value="")
 	@patch("erpnext_moldova_efactura.utils.payment_documents.payments_for_sales_invoice")
 	@patch("erpnext_moldova_efactura.utils.payment_documents.document_names_by_mode")
-	def test_cash_and_bank_rows_skip_unmapped_mode(self, names, payments, _comments):
+	def test_cash_and_bank_rows_skip_unmapped_mode(self, names, payments, _comments, _pos):
 		names.return_value = {
 			"Cash": "Bon fiscal (numerar)",
 			"Bank": "Ordin de plata",
@@ -112,9 +113,86 @@ class TestPaymentDocuments(unittest.TestCase):
 		self.assertEqual(rows[1]["paid_amount"], 15)
 		self.assertEqual(rows[1]["allocated_amount"], 10)
 
+	@patch("erpnext_moldova_efactura.utils.payment_documents.pos_fiscal_receipt_for", return_value=None)
 	@patch("erpnext_moldova_efactura.utils.payment_documents.document_names_by_mode", return_value={})
-	def test_checkbox_off_adds_nothing(self, _names):
+	def test_checkbox_off_adds_nothing(self, _names, _pos):
 		self.assertEqual(attached_document_rows("SINV-1"), [])
+
+	@patch(
+		"erpnext_moldova_efactura.utils.payment_documents.pos_receipt_pdf",
+		return_value="FILE-BON",
+	)
+	@patch(
+		"erpnext_moldova_efactura.utils.payment_documents.invoice_payments_for_sales_invoice",
+	)
+	@patch("erpnext_moldova_efactura.utils.payment_documents.pos_fiscal_receipt_for")
+	@patch("erpnext_moldova_efactura.utils.payment_documents.document_names_by_mode")
+	def test_pos_invoice_uses_invoice_payments_and_fiscal_receipt(
+		self, names, receipt, payments, _pdf
+	):
+		names.return_value = {
+			"Cash": "Bon fiscal (numerar)",
+			"Card": "Bon fiscal (card)",
+		}
+		receipt.return_value = SimpleNamespace(
+			name="FR-00001",
+			receipt_number="42",
+			sale_at=date(2026, 10, 1),
+			mev_verification_url="https://mev.sfs.md/c/pos",
+		)
+		payments.return_value = [
+			SimpleNamespace(name="p1", mode_of_payment="Cash", amount=100, reference_no="", idx=1),
+			SimpleNamespace(name="p2", mode_of_payment="Card", amount=50, reference_no="", idx=2),
+			SimpleNamespace(name="p3", mode_of_payment="Wire", amount=5, reference_no="", idx=3),
+			SimpleNamespace(name="p4", mode_of_payment="Cash", amount=0, reference_no="", idx=4),
+		]
+		rows = attached_document_rows("SINV-POS")
+		self.assertEqual(
+			[row["type"] for row in rows],
+			["Bon fiscal (numerar)", "Bon fiscal (card)"],
+		)
+		self.assertEqual(rows[0]["number"], "42")
+		self.assertEqual(rows[0]["paid_amount"], 100)
+		self.assertEqual(rows[0]["allocated_amount"], 100)
+		self.assertEqual(rows[0]["url"], "https://mev.sfs.md/c/pos")
+		self.assertEqual(rows[0]["date"], "2026-10-01T00:00:00")
+		self.assertEqual(rows[0]["file"], "FILE-BON")
+		self.assertEqual(rows[0]["pos_fiscal_receipt"], "FR-00001")
+		self.assertNotIn("payment_entry", rows[0])
+		self.assertEqual(rows[1]["number"], "42")
+		self.assertEqual(rows[1]["paid_amount"], 50)
+		self.assertNotIn("file", rows[1])
+
+	@patch("erpnext_moldova_efactura.utils.payment_documents.payment_files", return_value={})
+	@patch("erpnext_moldova_efactura.utils.payment_documents.attached_document_rows")
+	def test_sync_keeps_pos_receipt_file(self, source, _files):
+		from erpnext_moldova_efactura.utils.payment_documents import sync_attached_documents
+
+		source.return_value = [
+			{
+				"type": "Bon fiscal (numerar)",
+				"number": "42",
+				"paid_amount": 100,
+				"allocated_amount": 100,
+				"url": "https://mev.sfs.md/c/pos",
+				"date": "2026-10-01T00:00:00",
+				"file": "FILE-BON",
+			}
+		]
+		appended = []
+		doc = SimpleNamespace(
+			docstatus=0,
+			get=lambda key, default=None: default,
+			append=lambda table, row: appended.append((table, row)),
+		)
+		with patch(
+			"erpnext_moldova_efactura.utils.si_link.sales_invoice_of",
+			return_value="SINV-POS",
+		):
+			sync_attached_documents(doc)
+		self.assertEqual(len(appended), 1)
+		self.assertEqual(appended[0][1]["file"], "FILE-BON")
+		self.assertEqual(appended[0][1]["document_number"], "42")
 
 	@patch("erpnext_moldova_efactura.utils.payment_documents.frappe.db.get_single_value", return_value=1)
 	def test_xml_uses_edited_child_rows(self, _setting):
