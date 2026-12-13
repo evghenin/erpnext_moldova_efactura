@@ -26,6 +26,8 @@ class TestSearchWindows(FrappeTestCase):
 			)
 		)
 		self.assertEqual(len(client.calls), 1)
+		self.assertEqual(client.calls[0]["InvoiceStatus"], 7)
+		self.assertIsInstance(client.calls[0]["InvoiceStatus"], int)
 		self.assertEqual(client.calls[0]["IssuedOn"]["StartDate"], start)
 		self.assertEqual(client.calls[0]["IssuedOn"]["EndDate"], end)
 		self.assertEqual(len(rows), 1)
@@ -47,6 +49,25 @@ class TestSearchWindows(FrappeTestCase):
 		issued = client.calls[0]["IssuedOn"]
 		self.assertEqual(issued["StartDate"], end)
 		self.assertEqual(issued["EndDate"], start)
+		self.assertEqual(client.calls[0]["InvoiceStatus"], 5)
+
+	@patch("erpnext_moldova_efactura.utils.search_windows.frappe.log_error")
+	def test_search_does_not_call_sfs_with_text_invoice_status(self, _log):
+		start = get_datetime("2026-06-11 06:42:50")
+		end = get_datetime("2026-09-09 06:42:50")
+		client = _FakeSearchClient()
+		rows = list(
+			iter_search_invoices(
+				client,
+				actor_role=1,
+				invoice_status="Canceled by Supplier",
+				date_from=start,
+				date_to=end,
+				error_title="test",
+			)
+		)
+		self.assertEqual(client.calls, [])
+		self.assertEqual(rows, [])
 
 	def test_search_strips_issued_on_microseconds(self):
 		start = get_datetime("2026-05-24 00:01:25.545771")

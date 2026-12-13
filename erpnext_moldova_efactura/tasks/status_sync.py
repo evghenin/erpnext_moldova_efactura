@@ -6,9 +6,9 @@ from frappe.utils import add_days, now_datetime
 from erpnext_moldova_efactura.api_client import EFacturaAPIClient, EFacturaAPIError
 from erpnext_moldova_efactura.tasks.schedule import SEARCH_READ_TIMEOUT
 from erpnext_moldova_efactura.utils.api_response import check_invoices_status_resilient
+from erpnext_moldova_efactura.utils.buyer_status import SFS_CANCELED_BY_SUPPLIER
 from erpnext_moldova_efactura.utils.company_api import get_sync_targets
 from erpnext_moldova_efactura.utils.fiscal_status import (
-    SEF_CANCELED_BY_SUPPLIER,
     SEF_REGISTERED_AS_DRAFT,
     sef_status_label,
 )
@@ -21,7 +21,9 @@ CHECKABLE_EF_STATUSES = (
     "Sent to Customer",
 )
 DRAFT = SEF_REGISTERED_AS_DRAFT
-CANCELLED_BY_SUPPLIER = SEF_CANCELED_BY_SUPPLIER
+# SearchInvoices.InvoiceStatus is an SFS integer. The stored ef_status label
+# "Canceled by Supplier" is not a valid API filter and the service returns HTTP 500.
+CANCELLED_BY_SUPPLIER = SFS_CANCELED_BY_SUPPLIER
 DEFAULT_LOOKBACK_DAYS = 365
 MAX_RESULTS_PER_RUN = 20000  # safety limit
 BATCH_SIZE = 50

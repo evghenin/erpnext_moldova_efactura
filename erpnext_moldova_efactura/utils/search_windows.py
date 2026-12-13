@@ -85,14 +85,14 @@ def _is_http_500(outcome) -> bool:
 
 
 def _search_once(client, actor_role, invoice_status, date_from, date_to, error_title):
-	params = {
-		"InvoiceStatus": invoice_status,
-		"IssuedOn": {
-			"StartDate": _sfs_datetime(date_from),
-			"EndDate": _sfs_datetime(date_to),
-		},
-	}
 	try:
+		params = {
+			"InvoiceStatus": int(invoice_status),
+			"IssuedOn": {
+				"StartDate": _sfs_datetime(date_from),
+				"EndDate": _sfs_datetime(date_to),
+			},
+		}
 		resp = client.search_invoices(actor_role=actor_role, parameters=params)
 	except EFacturaAPIError as exc:
 		# api_client already wrote the SOAP fault to the Error Log.
